@@ -1,0 +1,11 @@
+\beamer@sectionintoc {1}{Motivation}{2}{0}{1}
+\beamer@sectionintoc {2}{Problem statement}{3}{0}{2}
+\beamer@sectionintoc {3}{Dataset and experiment design}{4}{0}{3}
+\beamer@sectionintoc {4}{Methodology}{5}{0}{4}
+\beamer@sectionintoc {5}{Methodology}{6}{0}{5}
+\beamer@sectionintoc {6}{Methodology}{7}{0}{6}
+\beamer@sectionintoc {7}{Methodology and ablations}{8}{0}{7}
+\beamer@sectionintoc {8}{Results}{9}{0}{8}
+\beamer@sectionintoc {9}{Results}{10}{0}{9}
+\beamer@sectionintoc {10}{Results and interpretation}{11}{0}{10}
+\beamer@sectionintoc {11}{Discussion, learning and future work}{12}{0}{11}

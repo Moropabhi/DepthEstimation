@@ -1,0 +1,395 @@
+\documentclass[conference,9pt]{IEEEtran}
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,xcolor,hyperref}
+\usepackage{dblfloatfix}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue}
+\definecolor{missingred}{RGB}{185,20,25}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+\newcommand{\todo}[1]{\textcolor{missingred}{\textbf{[To complete:} #1\textbf{]}}}
+\newcommand{\plotarea}[3]{%
+  \IfFileExists{#1}{\includegraphics[width=\linewidth,height=#2,keepaspectratio]{#1}}{%
+    \fbox{\parbox[c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+      \centering\scriptsize\textcolor{missingred}{\textbf{[Insert figure]}\\#3\\
+      \scriptsize\texttt{\detokenize{#1}}}}}}}
+\title{Depth Estimation from Noisy RGB Images Using Deep Learning}
+\author{\IEEEauthorblockN{Abhisek Mohapatra}\IEEEauthorblockA{AI25BTECH11001}}
+\linespread{0.96}
+\begin{document}
+\maketitle
+\begin{abstract}
+Monocular depth estimation is a fundamental computer vision task with applications in robotics, augmented reality, autonomous navigation and three-dimensional scene understanding. In this project, I dive into some well known papers regarding this field, vision encoders , specially DINO, CNN-based architecture. Meanwhile, I was also gaining familiarity with loss function , how they have designed, and dealing with training with such a large scale of dataset, NYU Depth V2 dataset. I started off with baselines such as cnn and other variety of cnn, encoder and decoder architecture starting from unet to using foundational model, DINOv3 as encoder. In the case of noises, I used variety of noises such as spekcle, gaussian, gaussian blur, salt pepper and banding. Finally I will present two model - a Unet based encoder-decoder model achieving scale-and-shift-aligned AbsRel 0.1506 and $\delta_1$ 79.97\%, and finally, a DINOv3s based encoder decoder model and local cross-attention, an attempt by me to include local features, achieving raw (unaligned) AbsRel 0.1196 and $\delta_1$ 86.53\% on test dataset and using only half of the dataset of NYU Depth V2. You can finally also see how better encoder leaded to better noise suppression and this makes the training method much more suitable for large scale training too.
+\end{abstract}
+\section{Introduction}
+Determining the depth of surfaces from a single RGB image is useful in indoor scene understanding, robotics, augmented reality and navigation. A camera image does not directly encode metric distance; depth estimates therefore depend on scene appearance, context and geometry. Sensor noise and image degradations can obscure these cues. Robustness to input corruption is a distinct concern from accuracy on clean images. An indoor RGB-D benchmark makes controlled experiments possible: the RGB observation can be perturbed while the corresponding depth target remains fixed.
+\section{Literature Review}
+Early dense prediction approaches relied on convolutional encoder--decoder architectures. U-Net \cite{unet} combines hierarchical contextual representations with high-resolution spatial features through skip connections. Although developed for segmentation, this principle is relevant to depth estimation because object boundaries and local spatial detail must be preserved. Attention U-Net extends this idea with learnable gates that select spatial features before fusion. Such selection motivates the adaptive spatial gates investigated in the present model, although their benefit must be measured through ablation.
+
+MiDaS \cite{midas} addresses differences in depth scale and annotation across datasets using scale-and-shift-invariant supervision. Robust normalization and multiscale gradient matching encourage relative scene geometry and depth discontinuities. This project distinguishes the relative-depth U-Net objective from E12's additional metric-depth MAE: their raw outputs therefore have different calibration properties.
+
+Dense Prediction Transformers \cite{dpt} extract intermediate transformer representations, reorganize them into spatial feature maps and fuse them for dense prediction. GLPDepth \cite{glp} also combines global and local information for monocular depth. These works motivate using multiple encoder levels rather than only a final representation. Local and shifted-window attention, as used in Focal and Swin Transformers, motivate restricting attention computation to neighborhoods; E12 uses non-overlapping local cross-attention windows rather than implementing those complete architectures.
+
+Depth Anything V2 illustrates the value of pretrained visual encoders and large-scale depth supervision. Its training data and model are distinct from the present experiments. Weighted combinations of pixel, gradient and structural objectives motivate examining complementary loss terms, rather than assuming that a single pixel loss describes all aspects of geometric quality.
+
+RoboDepth \cite{robodepth} evaluates depth estimation under corruptions and motivates measuring robustness separately from clean accuracy. In this project, Gaussian, speckle, impulse, banding and blur perturbations preserve the paired target while altering RGB appearance. The implemented suite is a project-specific evaluation rather than the complete RoboDepth benchmark.
+
+DINOv3 \cite{dino} provides pretrained spatial features and motivates Gram anchoring to preserve relationships among patch representations. E12 freezes DINOv3-S and adapts relational supervision to match decoder features against a clean-image reference. Gram matrices also connect to feature-correlation objectives in earlier style-transfer work. Consistency-based teacher approaches motivate comparing clean and noisy predictions in earlier variants; E12 instead uses a detached frozen clean encoder and has no EMA teacher or explicit prediction-consistency loss.
+
+Together these directions motivate the project's frozen encoder, multilevel local fusion, spatial guidance and complementary objectives. The experimental comparisons determine which choices improve the recorded accuracy and efficiency; architectural inspiration alone does not establish a performance advantage.
+
+\subsection{Problem statement}
+Given a clean or corrupted RGB image $I\in[0,1]^{3\times H\times W}$, predict a positive dense depth map $\hat d=f_\theta(I)$. The experiments compare available architecture and loss variants, report metric and aligned accuracy, and measure the effect of five severity-3 corruptions on a fixed test subset. Training augmentation for E12 uses Gaussian noise ($\sigma\leq0.08$) and multiplicative speckle ($\sigma\leq0.20$). The results include no matched clean-only training run, so they cannot establish that noise-aware training itself improves accuracy.
+
+\section{Dataset}
+NYU Depth V2 \cite{nyu} contains 464 indoor scenes, 1,449 densely labeled aligned RGB-depth frames and 407,024 additional unlabeled frames acquired by a Kinect sensor. Depth supervision uses RGB-depth pairs distributed in the project's PyTorch representation, not the full raw dataset. RGB is normalized to $[0,1]$ and invalid depth pixels are excluded. The depth mask is $0.001<d\leq10$ m.
+\begin{table}[!ht]
+\centering
+\caption{Actual split recorded by the notebooks.}
+\label{tab:split}
+\begin{tabular}{lrr}
+\toprule Split & Images & Scenes \\
+\midrule Training & 21,175 & 250 \\
+Validation & 654 & 30 \\
+Official test & 654 & Official split \\
+\bottomrule
+\end{tabular}
+\end{table}
+Training directories are shuffled with seed 42; 30 scenes are held for validation. Half training frame is retained and 654 frames are sampled from the held-out scenes. The separate official test folder is not used for validation selection. Short ablations use $512\times512$ inputs for 10 epochs; final E12 uses native $480\times640$ input and output. Table~\ref{tab:split} describes the processed subset, not the full NYU corpus.
+
+\noindent\textbf{Download links:} \href{https://www.kaggle.com/datasets/artemmmtry/nyu-depth-v2/data}{NYU Depth V2} on Kaggle; \href{https://www.kaggle.com/datasets/abhisekmohapatra078/nyu-depth-v2-pt}{processed PyTorch copy of the dataset} but with the uncompressed .pt files to save some cpu time in training. 
+
+\section{Methodology}
+\subsection{First baseline: residual U-Net with transformer bottleneck}
+The first baseline is a standalone U-Net-style encoder--decoder (Fig.~\ref{fig:unet_model}), distinct from the later auxiliary CNN branch. Four encoder stages (16, 32, 64, 128 channels), each with two residual blocks, use max-pooling for downsampling. The bottleneck applies a channel MLP and three eight-head transformer blocks with 2D rotary positional encoding. Residual decoder stages, PixelShuffle(2), encoder skip concatenations and channel attention reconstruct a single unconstrained depth channel. Channel attention scales features by $1+\operatorname{sigmoid}(\cdot)$.
+
+\begin{figure*}[!tbp]
+\centering
+\begin{minipage}{.92\textwidth}
+\centering
+\plotarea{figures/unet_baseline_detailed.pdf}{1.1in}{Standalone residual U-Net architecture with transformer bottleneck}
+\end{minipage}
+\caption{The standalone baseline at the $384\times384$ training resolution. The frozen DINOv3-S model is used only in the training objective, not the inference network.}
+\label{fig:unet_model}
+\end{figure*}
+
+The predicted and target depth maps are independently median/MAD-normalized over valid pixels. The data residual and four-scale gradient residual are squared:
+\begin{equation}
+ \begin{aligned}
+ L_{\mathrm{base}}={}&L_{\mathrm{SSI,L2}}+0.5L_{\mathrm{MSG,L2}}\\
+ &+0.5L_{\mathrm{DINO,cos}}+0.1L_{\mathrm{FFT}}.
+ \end{aligned}
+\end{equation}
+The DINO perceptual term compares patch features of normalized predicted and ground-truth \emph{depth maps} using valid-patch-weighted cosine distance. Invalid targets are filled with detached predicted values; normalized depth maps are mapped to three channels and resized to $256\times256$. DINOv3-S is frozen, but gradients through predicted-depth features reach the estimator. The baseline has no metric-depth MAE. For the grid FFT term, the masked residual $r_d$ between normalized depth maps is split into $4\times4$ non-overlapping spatial blocks. Each block undergoes an orthonormal two-dimensional real FFT. The mean of absolute real and imaginary coefficients is averaged over blocks containing valid pixels:
+\begin{equation}
+ L_{\mathrm{FFT}}=\left\langle
+ |\operatorname{Re}\mathcal{F}_{2}(r_d)|+
+ |\operatorname{Im}\mathcal{F}_{2}(r_d)|
+ \right\rangle_{\mathrm{valid\ blocks}}.
+\end{equation}
+This compares complex frequency residuals (not only Fourier magnitudes); it is used in the latest U-Net baseline, not E12.
+
+Training uses 30 epochs, AdamW at fixed $3\times10^{-4}$, global batch size 42 (21 per GPU), random $384\times384$ crops, photometric augmentation, flips and Gaussian/speckle noise. Evaluation preserves aspect ratio ($288\times384$ for NYU inputs). The split comprises 21,266 training, 654 validation and 5,052 held-out frames from training directories. Metrics use per-image least-squares scale-and-shift alignment. Different split, resolution and objectives preclude a controlled comparison with E12.
+
+
+\subsection{Proposed DINOv3-S model architecture}
+\begin{figure*}[!tbp]
+\centering
+\begin{minipage}{.62\textwidth}\centering
+\includegraphics[width=\linewidth]{figures/architecture.pdf}
+\end{minipage}\hfill
+\begin{minipage}{.35\textwidth}\centering
+{\small\textbf{Inside one decoder stage}}\\[3pt]
+\includegraphics[width=\linewidth]{figures/decoder_stage.pdf}
+\end{minipage}
+\caption{Final E12 at native resolution. Four frozen DINOv3 features (blocks 12, 9, 6, 3 in decoder order) and a shared projected RGB path guide four decoder stages. The clean teacher used in training is described in Sec.~\ref{sec:loss}.}
+\label{fig:arch}
+\end{figure*}
+Figure~\ref{fig:arch} summarizes E12. The frozen \texttt{vit\_small\_patch16\_dinov3.lvd1689m} encoder extracts spatial features from blocks 3, 6, 9 and 12. Each has 384 channels and a $30\times40$ token grid at native resolution. A $1\times1$ convolution initializes the decoder from the final feature map. Spatial detail is represented by pixel-unshuffling the input by 16: RGB's $3\times16^2=768$ values per patch are projected to 256 channels. In E0 and E2, four CNN stages instead supply spatial features aligned to the same grid.
+
+At each stage, the decoder produces queries $Q$, while DINO features produce keys $K$ and values $V$. Attention is computed separately in $5\times5$ token windows with six heads, learned relative position bias $B$ and a mask for padded keys:
+\begin{equation}
+ A=\operatorname{softmax}\left(\frac{QK^\top}{\sqrt{64}}+B\right)V.
+\end{equation}
+The decoder, corresponding encoder feature, attention output and spatial representation are concatenated. The spatial representation is optionally modulated by a sigmoid gate conditioned on decoder and spatial features. Gate biases are initialized to weights 0.8, 0.65, 0.5 and 0.35, but the learned gates are not constrained to decrease. Fusion uses a $1\times1$ convolution and residual connection, followed by a residual convolutional feed-forward network with $1\times1$, depthwise $3\times3$ and $1\times1$ convolutions and GELU activations.
+
+The final feature map has 384 channels. The depth head maps it to $16^2$ channels, applies PixelShuffle(16), then Softplus and a positive offset $10^{-3}$. Two optional self-attention refinement blocks (E10/E11) operate over the spatial tokens and the final DINO CLS token. They are not included in E12.
+
+\subsection{Noise-aware training and corruptions}
+Training uses horizontal flips and independent additive Gaussian and multiplicative speckle perturbations. With $z\sim\mathcal{N}(0,1)$, Gaussian noise is $I+\sigma z$ ($\sigma\sim U(0,0.08)$); speckle is $I(1+\sigma z)$ ($\sigma\sim U(0,0.2)$). Each is attempted with probability 0.5 within the augmented branch, and RGB is clipped to $[0,1]$. E12 chooses the augmented branch rather than clean with probability 0.5 for a batch. Because both perturbations may be skipped, not every augmented image changes. Earlier paired variants process both branches each iteration.
+
+Evaluation uses the same fixed 128-image subset for clean and corrupted inputs; severity 3 is used for each corruption. Other kinds of corruption was also used though the effective ones are only retained for fianl run. 
+\subsection{Loss functions and training variants}
+\label{sec:loss}
+Let $p$ be predicted depth, $t$ the target and $M$ the valid-pixel mask. Denote the masked mean by $\langle\cdot\rangle_M$. The metric-depth MAE is $L_{\mathrm{MAE}}=\langle |p-t|/10\rangle_M$.
+Inverse depth is normalized per image using median $m$ and mean absolute deviation $s$ over valid pixels:
+\begin{equation}
+ \mathcal{N}(x)=\frac{x-m(x)}{\max(s(x),10^{-5})},\quad
+ r=\mathcal{N}(1/p)-\mathcal{N}(1/t).
+\end{equation}
+The scale-and-shift-invariant term uses the smallest 80\% of absolute residuals per image (at least one when valid). If $S_b$ is the retained set for image $b$ and $N$ is the total valid-pixel count in the batch:
+\begin{equation}
+ L_{\mathrm{SSI}}=\frac{1}{2\max(N,1)}
+ \sum_b\sum_{i\in S_b}|r_{b,i}|.
+\end{equation}
+The multiscale gradient term compares horizontal and vertical residual differences on grids formed by strides $1,2,4,8$ with both neighboring depth values valid:
+\begin{equation}
+ L_{\mathrm{MSG}}=\sum_{k=0}^{3}
+ \left(\langle|\Delta_x r_k|\rangle_{M_{x,k}}+
+ \langle|\Delta_y r_k|\rangle_{M_{y,k}}\right).
+\end{equation}
+Weighted depth supervision is
+\begin{equation}
+ L_{\mathrm{sup}}=0.6L_{\mathrm{MAE}}+0.5L_{\mathrm{SSI}}+0.5L_{\mathrm{MSG}}.
+\end{equation}
+\subsection{Clean-reference patch and batch Gram supervision}
+For clean and augmented RGB batches $I_c,I_n$, E12 selects a student input with equal probability. The frozen DINOv3-S encoder always processes $I_c$ to provide a detached clean reference $D_t$. The student decoder produces depth and its final feature tensor $D_s$. Clean encoder features can be reused on a clean iteration; an augmented iteration needs a separate frozen-encoder pass. Only one trainable decoder pass is used.
+
+At native resolution, both feature tensors have shape $B\times384\times30\times40$. Adaptive average pooling produces a $16\times16$ grid. Flattening spatial positions gives $F_s,F_t\in\mathbb{R}^{B\times256\times384}$. Normalize each patch independently along the channel dimension:
+\begin{equation}
+z^{(q)}_{b,i}=\frac{f^{(q)}_{b,i}}{\max(\|f^{(q)}_{b,i}\|_2,\epsilon)},\quad q\in\{s,t\}.
+\end{equation}
+For each image, the patch Gram matrix $G_b^{(q)}=Z_b^{(q)}(Z_b^{(q)})^\top$ has shape $256\times256$. Each entry is the cosine similarity between two pooled patches. The loss is
+\begin{equation}
+L_{\mathrm{patch}}=\frac{1}{B\,256^2}\sum_b\|G_b^{(s)}-G_b^{(t)}\|_F^2.
+\end{equation}
+Matching these matrices preserves relational structure without requiring individual student and teacher features to be identical.
+
+For batch Gram supervision, flatten each original pooled feature map into a vector of length $256\cdot384=98,304$, then normalize the whole image vector:
+\begin{equation}
+u_b^{(q)}=\frac{\operatorname{vec}(F_b^{(q)})}{\max(\|\operatorname{vec}(F_b^{(q)})\|_2,\epsilon)}.
+\end{equation}
+Stack image vectors into $U^{(q)}$ and compute
+\begin{equation}
+H^{(q)}=U^{(q)}(U^{(q)})^\top,\qquad L_{\mathrm{batch}}=\frac{\|H^{(s)}-H^{(t)}\|_F^2}{B^2}.
+\end{equation}
+The $B\times B$ matrix describes image relationships within each GPU batch; feature vectors are not shared across GPUs for this calculation. These are uncentered cosine-similarity matrices, not Pearson correlations. Gram calculations use FP32, and the teacher receives no gradients.
+\begin{align}
+L_G&=0.1L_{\mathrm{patch}}+0.05L_{\mathrm{batch}},\\
+L_{\mathrm{E12}}&=0.6L_{\mathrm{MAE}}+0.5L_{\mathrm{SSI}}+0.5L_{\mathrm{MSG}}+L_G.
+\end{align}
+Earlier paired variants average clean and noisy supervised losses and optionally add $0.2\langle|p_n-\mathrm{stopgrad}(p_c)|/10\rangle_M$. E12 omits this prediction-consistency term. Clean-reference Gram supervision is intended to preserve relationships under corruption; its presence is not proof of noise invariance.
+
+\subsection{Implementation and experimental protocols}
+PyTorch mixed-precision training and two T4 GPUs are used. AdamW (weight decay 0.01) and cosine annealing reduce learning rate from $3\times10^{-4}$ to $5\times10^{-5}$. Short runs use 10 epochs at $512\times512$, with original E0--E2 batch size 22/GPU and E8--E12 batch size 40/GPU. Final E12 uses 30 epochs, 40/GPU training and 40 for evaluation, at native resolution. The frozen encoder has 21,586,944 parameters; final E12 trains 6,841,624 decoder/spatial parameters (28,428,568 total). Each best checkpoint is selected by minimum clean validation RMSE.
+
+\section{Results}
+\subsection{Evaluation metrics}
+For each image, metrics are computed over valid pixels with prediction $p_i$, target $t_i$, and valid-pixel count $N_v$. The reported metrics are
+\begin{align}
+ \mathrm{RMSE}&=\sqrt{\tfrac{1}{N_v}\sum_i(p_i-t_i)^2},\\
+ \mathrm{AbsRel}&=\tfrac{1}{N_v}\sum_i\tfrac{|p_i-t_i|}{t_i},\\
+ \delta_k&=\tfrac{1}{N_v}\sum_i\mathbf{1}\!\left[
+ \max(p_i/t_i,t_i/p_i)<1.25^k\right].
+\end{align}
+Image-level scores are averaged over the evaluated images. For raw metric-depth evaluation, predictions are clipped to $[0.001,10]$ m. Aligned metrics fit an affine scale and offset to each predicted image before scoring. Alignment can remove global scale and shift errors; it is useful for comparing relative scene geometry but does not measure metric calibration. RMSE and AbsRel are lower-is-better; $\delta_k$ is higher-is-better.
+
+\subsection{Standalone U-Net baseline}
+The latest executed U-Net run reached its minimum validation RMSE at epoch 30. Its training objective decreased from 2.3491 to 0.6923. Figure~\ref{fig:unet_loss} shows the recorded training loss and aligned validation measures. Table~\ref{tab:unet_results} summarizes this evaluation: aligned held-out RMSE is 0.4928 m, AbsRel is 0.1506 and $\delta_1$ is 79.97\% over 5,052 images.
+\begin{figure*}[!tbp]
+\centering
+\includegraphics[width=.82\textwidth]{figures/unet_loss.png}
+\caption{Standalone U-Net training loss and aligned validation metrics. The lowest validation RMSE occurs at epoch 30.}
+\label{fig:unet_loss}
+\end{figure*}
+\begin{table}[!ht]
+\centering
+\caption{Standalone U-Net at epoch 30, per-image scale-and-shift-aligned metrics.}
+\label{tab:unet_results}
+\begin{tabular}{lrr}
+\toprule Metric & Validation (654) & Held-out (5,052)\\
+\midrule RMSE (m) & 0.5145 & 0.4928\\
+AbsRel & 0.1581 & 0.1506\\
+SqRel (m) & 0.1165 & 0.1063\\
+RMSE log & 0.1946 & 0.1922\\
+$\delta_1$ (\%) & 78.28 & 79.97\\
+$\delta_2$ (\%) & 95.17 & 95.54\\
+$\delta_3$ (\%) & 98.88 & 98.90\\
+\bottomrule
+\end{tabular}
+\end{table}
+The 5,052-image U-Net held-out split is sampled from the training-directory scenes. It is not the same evaluation protocol as E12's official test set. The direct comparison below uses the shared official test set instead.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=.96\textwidth,height=1.12in,keepaspectratio]{figures/per_image_metric_spread.png}
+\caption{Standalone U-Net aligned per-image metrics on 5,052 held-out images. Dashed lines indicate medians.}
+\label{fig:spread_restored}
+\end{figure*}
+
+\subsection{Matched U-Net and E12 official-test comparison}
+The evaluation notebooks score both models on the same 654 official test images. Table~\ref{tab:matched} gives the direct comparison using aligned metrics. E12 reduces RMSE from 0.5139 m to 0.3364 m (34.5\%) and AbsRel from 0.1580 to 0.0902 (42.9\%); $\delta_1$ increases from 78.31\% to 92.30\%, a 13.99 percentage-point gain. The comparison supports better relative-depth accuracy on this test set. The U-Net predicts relative depth and is not calibrated to metric scale, so the raw metric-depth scores should not be interpreted as a like-for-like comparison.
+\begin{table}[!ht]
+\centering
+\caption{Shared 654-image official test set; per-image scale-and-shift-aligned results.}
+\label{tab:matched}
+\begin{tabular}{lrrr}
+\toprule Model & RMSE (m) & AbsRel & $\delta_1$ (\%) \\
+\midrule Standalone U-Net & 0.5139 & 0.1580 & 78.31 \\
+E12 & \textbf{0.3364} & \textbf{0.0902} & \textbf{92.30} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Architecture and loss ablations}
+Table~\ref{tab:ablation} reports the available 10-epoch validation runs. E0--E4 and E7 use batch size 22 per GPU; E8--E12 use 40. All use the same 654-image validation split, but differences in batch size, student-pass count and loss composition limit cross-group causal interpretation.
+\begin{table*}[!tbp]
+\centering
+\caption{Ten-epoch validation ablations. R: projected raw RGB spatial features; U: U-Net-like CNN spatial features; G: Gram supervision; C: prediction consistency; refine: extra transformer blocks. RMSE and aligned RMSE are in metres; $\delta_1$ is in percent.}
+\label{tab:ablation}
+\begin{tabular}{llccccrrrrrr}
+\toprule ID & Spatial & Gate & G & C & Refine & Best ep. & RMSE & AbsRel & $\delta_1$ & Aligned RMSE & Trainable M\\
+\midrule
+E0 & U & yes & yes & yes & 0 & 9 & .4032 & .1148 & 88.03 & .2990 & 9.16\\
+E1 & R & yes & yes & yes & 0 & 9 & .4069 & .1150 & 87.60 & .3020 & 6.84\\
+E2 & U & no & yes & yes & 0 & 10 & .4027 & .1137 & 88.08 & .2988 & 8.51\\
+\midrule
+E3 & U & yes & no & yes & 0 & 9 & .3994 & .1123 & 88.29 & .2960 & 9.16\\
+E4 & U & yes & yes & no & 0 & 10 & .4053 & .1138 & 87.72 & .2999 & 9.16\\
+E7 & none & no & yes & yes & 0 & 9 & .4022 & .1127 & 87.91 & .3014 & 5.60\\
+\midrule
+E8 & R & yes & yes & no & 0 & 10 & .4236 & .1201 & 86.37 & .3142 & 6.84\\
+E9 & R & yes & no & no & 0 & 9 & .4153 & .1186 & 86.95 & .3086 & 6.84\\
+E10 & R & yes & yes & no & 2 & 10 & .5421 & .1523 & 81.47 & .4217 & 9.21\\
+E11 & R & yes & no & no & 2 & 10 & .6532 & .1401 & 84.59 & .5291 & 9.21\\
+E12 (10 ep.) & R & yes & clean teacher & no & 0 & 10 & .4286 & .1214 & 85.90 & .3176 & 6.84\\
+\bottomrule
+\multicolumn{12}{l}{\footnotesize E12 uses one student pass and clean-reference Gram; E0--E11 use two student passes where paired.}
+\end{tabular}
+\end{table*}
+
+E0 and E1 are the clearest spatial-path comparison: they share the 10-epoch schedule, batch size, Gram and consistency settings. Replacing the CNN branch with projected RGB raises RMSE by only 0.0037 m and lowers $\delta_1$ by 0.43 percentage points. In return, trainable parameters fall from 9.16 M to 6.84 M, mean throughput rises from 21.53 to 39.54 source pairs/s (1.84$\times$), and peak allocated memory falls from 11.03 to 2.82 GiB. Thus the measured trade-off is a small validation-accuracy change with lower compute and memory; it does not show that RGB guidance is more accurate.
+
+E2 removes adaptive gating from the CNN spatial path. Relative to E0, RMSE changes from 0.4032 to 0.4027 m and $\delta_1$ from 88.03\% to 88.08\%. This small difference does not establish an accuracy benefit from gates. Within the RGB-path group, E9 (without Gram) has lower clean validation RMSE than E8 (with Gram), 0.4153 versus 0.4236 m, and higher $\delta_1$, 86.95\% versus 86.37\%. The clean validation table therefore does not support a claim that Gram supervision improves clean accuracy. The experiment does not provide a paired E8/E9 corruption comparison that would establish an effect on robustness.
+
+Adding two refinement blocks increases E10 RMSE to 0.5421 m from E8's 0.4236 m, and E11 RMSE to 0.6532 m from E9's 0.4153 m. The extra blocks did not improve the 10-epoch validation result. E12's short run uses a clean teacher and a single student pass, so it is not a controlled comparison with paired-pass E8/E9. The completed E3/E4/E7 notebook supplies additional component ablations. E3 removes Gram supervision and achieves RMSE 0.3994 m, AbsRel 0.1123 and delta-1 88.29\%; E4 removes prediction consistency and achieves 0.4053 m, 0.1138 and 87.72\%. E7 removes the spatial path and achieves 0.4022 m, 0.1127 and 87.91\%, using 5.60 M trainable parameters and 2.55 GiB peak memory. Their best epochs are 9, 10 and 9. These are single-run validation outcomes, so small differences should not be interpreted as consistent improvements across seeds. The recorded severity-3 banding RMSE increases are 40.21\%, 36.34\% and 39.02\% for E3, E4 and E7; Gaussian increases are 17.16\%, 15.30\% and 18.06\%, respectively.
+
+\subsection{Final E12 training and official test}
+The final E12 model was trained for 30 epochs at $480\times640$ on two T4 GPUs, with 40 images per GPU and evaluation batches of 40. AdamW used weight decay 0.01 and a cosine learning-rate schedule from $3\times10^{-4}$ to $5\times10^{-5}$. The frozen encoder has 21.59 M parameters; 6.84 M decoder and spatial-path parameters are trainable, for 28.43 M total. Training took 4.12 h, peak allocated GPU memory was 5.84 GiB, and recorded throughput averaged 43.87 source images/s.
+
+Figure~\ref{fig:curves} shows the total training loss falling from 1.1844 at epoch 1 to 0.2114 at epoch 30. The selected checkpoint is epoch 28, chosen by minimum clean validation RMSE: 0.3891 m, with AbsRel 0.1094 and $\delta_1=88.85\%$. Epochs 29 and 30 have slightly higher RMSE (0.3916 and 0.3917 m), so the selected epoch follows the stated validation rule rather than the final epoch. The weighted inverse-depth SSI and MSG terms at epoch 30 are 0.0254 and 0.1696.
+\begin{figure*}[!tbp]
+\centering
+\plotarea{figures/training.pdf}{1.42in}{Total training loss and raw validation metrics; epoch 28 selected by RMSE}
+\caption{Final E12 30-epoch training history. The training objective and validation supervised loss are distinct.}
+\label{fig:curves}
+\end{figure*}
+\begin{figure*}[!tbp]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\plotarea{figures/e12_supervised_components.pdf}{1.35in}{Weighted MAE, inverse SSI and inverse MSG by epoch}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\plotarea{figures/e12_gram_losses.pdf}{1.35in}{Weighted patch Gram and batch Gram by epoch}
+\end{minipage}
+\caption{Recorded weighted E12 loss contributions. Supervised component histories combine clean and augmented student iterations.}
+\label{fig:loss_components}
+\end{figure*}
+\begin{table}[!ht]
+\centering
+\caption{E12 on 654 official test images, from the shared evaluation in the testing folder.}
+\label{tab:test}
+\begin{tabular}{lrr}
+\toprule Metric & Raw & Aligned \\
+\midrule
+RMSE (m) & 0.4395 & 0.3364 \\
+AbsRel & 0.1201 & 0.0902 \\
+SqRel (m) & 0.0722 & 0.0471 \\
+RMSE log & 0.1530 & 0.1209 \\
+Log10 & 0.0516 & 0.0384 \\
+$\delta_1$ (\%) & 86.50 & 92.30 \\
+$\delta_2$ (\%) & 98.02 & 98.78 \\
+$\delta_3$ (\%) & 99.62 & 99.75 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent\textit{Source:} \texttt{testing/e12\_unet\_evaluation/summary\_metrics.csv}, exported by the executed testing notebook. Both columns use this evaluation. Its raw scores differ slightly from the original final-run outputs described above (RMSE 0.4395 versus 0.4394 m; delta-1 86.50\% versus 86.53\%); the results are retained with their respective provenance.
+
+
+Raw and aligned results answer different questions. E12's raw test RMSE of 0.4394 m and $\delta_1$ of 86.53\% measure the model's direct metric-depth output. Alignment reduces RMSE to 0.3364 m and increases $\delta_1$ to 92.30\%, indicating that some error is associated with per-image scale or offset. The aligned score should not replace the raw metric result when assessing deployment that requires metres.
+
+\subsection{Robustness to image corruption}
+The fixed 128-image test subset is evaluated once with clean RGB and once for each severity-3 corruption. Table~\ref{tab:robust} and Fig.~\ref{fig:robust} report raw metric-depth RMSE and $\delta_1$; changes are relative to the clean subset, not the full 654-image test result.
+\begin{table}[!ht]
+\centering
+\caption{E12 corruption results on the fixed 128-image test subset.}
+\label{tab:robust}
+\small
+\begin{tabular}{lrrrr}
+\toprule Condition & RMSE & $\delta_1$ & RMSE increase & $\delta_1$ drop \\
+ & (m) & (\%) & (\%) & (pp) \\
+\midrule
+Clean & .425 & 86.79 & 0.00 & 0.00 \\
+Gaussian & .490 & 81.62 & 15.36 & 5.17 \\
+Speckle & .485 & 81.98 & 14.20 & 4.81 \\
+Salt/pepper & .556 & 76.38 & 30.68 & 10.41 \\
+Banding & .588 & 74.28 & 38.32 & 12.51 \\
+Blur & .451 & 85.02 & 6.05 & 1.78 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[!t]
+\centering
+\plotarea{figures/robustness.pdf}{1.1in}{Raw RMSE and delta-1 for clean and severity-3 corruptions}
+\caption{All conditions use the same 128 official test frames.}
+\label{fig:robust}
+\end{figure}
+Banding causes the largest degradation: RMSE rises by 38.32\% and $\delta_1$ drops by 12.51 percentage points, from 86.79\% to 74.28\%. Salt-and-pepper noise is the next most damaging, with a 30.68\% RMSE increase and a 10.41-point $\delta_1$ drop. Gaussian and speckle noise produce intermediate degradation. Blur is least damaging at the tested strength (6.05\% RMSE increase; 1.78-point $\delta_1$ drop). These results rank the tested corruptions for this model and subset; they do not establish robustness relative to a clean-trained baseline or to real sensor noise.
+
+\subsection{Qualitative predictions and parameter changes}
+Figure~\ref{fig:qual} shows two official test scenes with clean input, banded input, predicted depth, ground truth and absolute error. The broad room and furniture layout remains visible in the noisy predictions, while the window and object boundaries show localized error. The error map is most useful for locating these regions; image-level RMSE and $\delta_1$ average over them and cannot describe boundary quality on their own. The figure uses a shared 0--10 m display range for depth and a 0--2 m range for absolute error.
+
+The final decoder's relative L2 changes from initialization are 58.69\% for decoder blocks, 49.15\% for the initialization projection, 31.79\% for the raw spatial projection and 23.48\% for the depth head. These values describe parameter movement during training, not the causal importance of each module. The DINOv3 encoder remains frozen. No boundary-specific metric was recorded, so observations about local edges remain qualitative.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/test_examples.png}
+\caption{Two E12 official test examples. Columns show clean RGB, clean prediction, banded RGB, noisy prediction, ground truth and noisy absolute error. Depth display range is 0--10 m; error display range is 0--2 m.}
+\label{fig:qual}
+\end{figure}
+\subsection{Per-image variation and failure cases}
+Aggregate metrics conceal variation between scenes. Figure~\ref{fig:spread_restored} shows the U-Net aligned metric distributions across its 5,052-image held-out split. These distributions belong to the standalone baseline and should not be interpreted as E12 official-test distributions.
+
+Figure~\ref{fig:fail_restored} illustrates localized errors even in a low-error example, and loss of depth structure around equipment in the worst example. An absolute error map localizes deviations but does not directly measure depth-edge quality. Alignment can correct global scale and shift while leaving these local structural errors. Boundary MAE, edge F1 and pixelwise delta-1 failure maps would provide complementary diagnostics, but they were not measured in these runs.
+
+\section{Discussion and Conclusion}
+The results show the compact raw-RGB decoder can approach the accuracy of the more expensive CNN spatial encoder under the tested configuration. Adding two global refinement layers did not improve ten-epoch validation RMSE. Final E12 estimates metric depth from native-resolution inputs and retains substantial accuracy under the selected noise types, although structured banding and impulse corruptions remain challenging. These results describe observed behavior, not proof that noise-aware training outperforms clean-only training.
+
+This illustrates how DINOv3 potential and the idea that very small model achieve such great accuracies. Further, Adding another encoder beside this or hierarchical structure of image may not be that need and this model is very fast with very minimal vram usage. Moreover, it also show case that cross attention could help to retain the local feature within the same size tensor from input to outputs, which is very contradictary to other papers.
+
+
+\section{Future Work}
+This was one of the kind of approach to this problem as this explore some new kind of decoders. A matched clean-only baseline, repeated seeds, multiple corruption severities and real noisy RGB-D data would help distinguish genuine robustness from accuracy and protocol differences. Further work may test different spatial guidance mechanisms or boundary-specific accuracy, and compare compute and generalization against public depth estimators under identical splits and preprocessing.And More datasets could be used to test it ability to generalise and uphold the numbers, with more amount training as these are very small runs. Moreover the losses are designed for relative depth estimation, though results are good with absolute, this could make much better the model with absolute depth estimation.
+
+\begingroup
+\scriptsize
+\setlength{\parskip}{0pt}
+\input{references.tex}
+\endgroup
+
+\clearpage
+\onecolumn
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=.86\textheight,keepaspectratio]{figures/failure_cases.png}
+\caption{Best and worst U-Net held-out examples by aligned AbsRel: RGB, target, aligned prediction and absolute error. Depth scales are shared within each row; gray indicates invalid target pixels.}
+\label{fig:fail_restored}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=.91\textheight,keepaspectratio]{figures/e12_top10_best_testing.png}
+\caption{E12 best ten official-test images ranked by per-image aligned RMSE (m), from the testing-folder evaluation. Columns: RGB, ground-truth depth, aligned E12 prediction and aligned U-Net prediction on the same images. This selected gallery illustrates low-error scenes; it does not represent average performance.}
+\label{fig:e12_best_ten}
+\end{figure}
+\clearpage
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=.91\textheight,keepaspectratio]{figures/e12_top10_worst_testing.png}
+\caption{E12 worst ten official-test images ranked by per-image aligned RMSE (m), from the testing-folder evaluation. Columns: RGB, ground-truth depth, aligned E12 prediction and aligned U-Net prediction on the same images. This selected gallery illustrates failure cases; it does not represent average performance.}
+\label{fig:e12_worst_ten}
+\end{figure}
+\clearpage
+\end{document}

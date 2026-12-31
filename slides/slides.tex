@@ -1,0 +1,372 @@
+\documentclass[aspectratio=169,9pt]{beamer}
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,xcolor,helvet}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\renewcommand{\familydefault}{\sfdefault}
+\usetheme{default}
+\definecolor{ink}{RGB}{25,71,97}
+\definecolor{teal}{RGB}{25,71,97}
+\definecolor{soft}{RGB}{239,242,244}
+\definecolor{muted}{HTML}{51677A}
+\definecolor{rulegray}{HTML}{D5E1E5}
+\definecolor{warm}{RGB}{170,95,40}
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{frametitle}{fg=ink,bg=white}
+\setbeamercolor{footline}{fg=muted,bg=white}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.64cm,text margin right=0.64cm}
+\setbeamertemplate{frametitle}[default]
+\setbeamercolor{block title}{fg=white,bg=ink}
+\setbeamercolor{block body}{bg=ink!7}
+\setbeamertemplate{footline}{\hfill\insertframenumber\,/\,\inserttotalframenumber\hspace{1em}\vspace{0.6em}}
+\newcommand{\heading}[1]{\par\textcolor{teal}{\bfseries #1}\par\vspace{0.06cm}}
+\newcommand{\captiontext}[1]{{\fontsize{7}{8}\selectfont\color{muted}#1\par}}
+\newcommand{\lead}[1]{{\small\color{muted}#1\par}\vspace{0.22cm}}
+\newcommand{\source}[1]{{\fontsize{6.1}{7.1}\selectfont\color{muted}#1\par}}
+\newcommand{\takeaway}[1]{\par\vspace{0.14cm}\noindent\colorbox{soft}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\small\textbf{#1}}}\par}
+\newcommand{\smallimage}[2]{\includegraphics[width=\linewidth,height=2.05cm,keepaspectratio]{#1}\par\vspace{.05cm}{\scriptsize\bfseries #2\par}}
+\newcommand{\citepaper}[2]{\href{https://arxiv.org/abs/#2}{#1}}
+\hypersetup{colorlinks=true,linkcolor=teal,urlcolor=teal}
+\begin{document}
+% Cover: actual RGB and estimated depth from the final model.
+{
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=black,bg=white}
+\begin{frame}[plain,t]
+\vspace{.54cm}
+\begin{columns}[T,onlytextwidth]
+\column{.53\textwidth}
+
+{\fontsize{21}{24}\selectfont\color{ink}\bfseries Depth Estimation from Noisy RGB Images Using Deep Learning\par}
+\vspace{.35cm}
+{\large\color{ink}Can a single RGB camera provide reliable scene geometry even when the image is degraded?\par}
+\vspace{.38cm}
+{\small\color{ink}Abhisek Mohapatra\par AI25BTECH11001\par}
+\vspace{.35cm}
+\column{.43\textwidth}
+\centering\vspace{.15cm}
+\includegraphics[width=.91\linewidth,height=2.88cm,keepaspectratio]{figures/cover_kitchen_rgb.png}\par
+{\scriptsize\color{ink}Single RGB observation}\par\vspace{.20cm}
+\includegraphics[width=.91\linewidth,height=2.88cm,keepaspectratio]{figures/cover_kitchen_depth.png}\par
+{\scriptsize\color{ink}E12 predicted depth (scale-and-shift aligned)}\par
+\end{columns}
+\end{frame}
+}
+
+\section{Motivation}
+\begin{frame}[t]{Why estimate depth from a single RGB image?}
+\lead{A colour image shows appearance but does not directly tell us how far each surface is from the camera. A dense depth map supplies geometric information useful for navigation and scene understanding.}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}
+\centering
+\includegraphics[width=.96\linewidth,height=3.6cm,keepaspectratio]{figures/motivation_bedroom_rgb.png}\par
+\captiontext{RGB input from an official NYU Depth V2 test example.}
+\column{.49\textwidth}
+\centering
+\includegraphics[width=.96\linewidth,height=3.6cm,keepaspectratio]{figures/motivation_bedroom_depth.png}\par
+\captiontext{E12 predicted depth, aligned to ground truth.}
+\end{columns}
+\vspace{.18cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\heading{Why monocular?}
+\small A single conventional camera is widely available and avoids requiring a stereo baseline or active depth sensor at inference.
+\column{.48\textwidth}
+\heading{The challenge}
+\small Many 3D scenes can project to similar 2D images. The model must learn cues from perspective, occlusion and context; absolute scale is ambiguous without additional information.
+\end{columns}
+\takeaway{Project question: how accurately can a single-image model estimate indoor depth, and how do common image corruptions affect it?}
+\end{frame}
+
+\section{Problem statement}
+\begin{frame}[t]{Why image corruption threatens depth estimation}
+\lead{Noise can hide object boundaries or create patterns that do not correspond to real geometry. A depth network may interpret these changes as features of the scene.}
+\begin{columns}[T,onlytextwidth]
+\column{.155\textwidth}\centering\smallimage{figures/noise_clean.png}{Clean}
+\column{.155\textwidth}\centering\smallimage{figures/noise_gaussian.png}{Gaussian}
+\column{.155\textwidth}\centering\smallimage{figures/noise_speckle.png}{Speckle}
+\column{.155\textwidth}\centering\smallimage{figures/noise_impulse.png}{Salt/pepper}
+\column{.155\textwidth}\centering\smallimage{figures/noise_banding.png}{Banding}
+\column{.155\textwidth}\centering\smallimage{figures/noise_blur.png}{Blur}
+\end{columns}
+\vspace{.11cm}
+\captiontext{Same held-out RGB frame from the standalone U-Net notebook, severity 3 examples. Appearance changes while the paired depth target stays fixed. These are illustrative corruption examples; the final E12 corruption implementation is evaluated separately.}
+\vspace{.24cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\heading{What degradation changes}
+\small Gaussian and speckle noise distort pixel intensities. Impulse noise creates bright/dark outliers. Banding introduces false lines, while blur removes high-frequency boundary information.
+\column{.48\textwidth}
+\heading{Our objective}
+\small Denoising RGB may recover useful cues but can also smooth true edges. We instead train $\hat d=f_\theta(I_n)$ to estimate stable depth directly from clean or noisy input, without requiring a restored RGB image.
+\end{columns}
+\takeaway{Controlled corruption isolates image degradation while keeping the geometric target unchanged.}
+\end{frame}
+
+\section{Dataset and experiment design}
+\begin{frame}[t]{NYU Depth V2 provides paired RGB and depth}
+\lead{Indoor RGB-D observations let us corrupt the colour image without changing the geometry or ground-truth depth. That makes comparisons across corruption conditions possible.}
+\begin{columns}[T,onlytextwidth]
+\column{.52\textwidth}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}\centering\smallimage{figures/noise_clean.png}{RGB observation}
+\column{.49\textwidth}\centering\smallimage{figures/nyu_target.png}{Ground-truth depth}
+\end{columns}
+\captiontext{Example from held-out U-Net evaluation. Colour indicates depth within the frame; gray indicates invalid target pixels.}
+\vspace{.26cm}
+\heading{Dataset preparation}
+\small NYU Depth V2 includes 464 indoor scenes, 1,449 densely labelled frames and 407,024 additional raw frames. Experiments use processed paired \texttt{.pt} files, with RGB in $[0,1]$ and valid depth $0.001<d\leq10$ m.
+\column{.44\textwidth}
+\heading{Actual DINO-based split}
+{\small\renewcommand{\arraystretch}{1.22}\begin{tabular}{lrr}
+\toprule Split & Images & Scenes\\
+\midrule Train & 21,175 & 250\\
+Validation & 654 & 30\\
+Official test & 654 & --\\
+\bottomrule
+\end{tabular}}\par
+\vspace{.20cm}
+\small Hold out complete training scenes for validation (seed 42), retain every second training frame, and select checkpoints by validation RMSE. The final model predicts at native $480\times640$.
+\vspace{.21cm}
+\heading{Data access}
+{\small\href{https://www.kaggle.com/datasets/artemmmtry/nyu-depth-v2/data}{NYU dataset on Kaggle}\par
+    \href{https://www.kaggle.com/datasets/abhisekmohapatra078/nyu-depth-v2-pt}{Processed PyTorch copy}\par}
+\end{columns}
+\vfill
+\source{Source: NYU Depth V2 (Silberman et al., 2012), \href{https://cs.nyu.edu/~fergus/datasets/nyu_depth_v2.html}{official dataset}; executed DINO-based notebooks. The standalone U-Net uses a separate split.}
+\end{frame}
+
+\section{Methodology}
+\begin{frame}[t]{First baseline: residual U-Net with a transformer bottleneck}
+\lead{The U-Net learns multi-scale RGB features. Skip connections restore spatial detail in the depth map. The transformer bottleneck captures contextual interactions and enables global understanding of the scene. }
+\centering
+\centering
+\includegraphics[width=.96\textwidth,height=3.5cm,keepaspectratio]{figures/unet_baseline_detailed.pdf}
+\vspace{.08cm}
+\begin{columns}[T,onlytextwidth]
+\column{.55\textwidth}
+\heading{Loss function}
+\[
+\small L=L_{\rm SSI,L2}+0.5L_{\rm MSG,L2}+0.5L_{\rm DINO,cos}+0.1L_{\rm FFT}
+\]
+\captiontext{30 epochs; cosine annealing from $3\times10^{-4}$ to $10^{-5}$.}
+\column{.41\textwidth}
+\heading{Matched official-test comparison}
+{\small\renewcommand{\arraystretch}{1.10}\begin{tabular}{lrr}
+\toprule Aligned metric & U-Net & E12\\
+\midrule RMSE (m) & .5139 & \textbf{.3364}\\
+AbsRel & .1580 & \textbf{.0902}\\
+$\delta_1$ (\%) & 78.31 & \textbf{92.30}\\
+\bottomrule
+\end{tabular}}\par
+\captiontext{Same 654-image official test set; aligned relative-depth scores.}
+\end{columns}
+\vfill
+\source{Architectural references: \citepaper{U-Net (2015)}{1505.04597}; \citepaper{Attention U-Net (2018)}{1804.03999}.}
+\end{frame}
+
+\section{Methodology}
+\begin{frame}[t]{Final model: frozen foundation encoder with local fusion}
+\lead{A frozen DINOv3-S encoder provides pretrained features. The trainable decoder uses spatial guidance to recover dense depth.}
+\begin{columns}[T,onlytextwidth]
+\column{.57\textwidth}
+\centering
+\includegraphics[width=.99\linewidth,height=2.48cm,keepaspectratio]{figures/architecture.pdf}
+\column{.41\textwidth}
+\heading{Inside one decoder stage}
+\centering
+\begin{tikzpicture}[node distance=.10cm, every node/.style={font=\fontsize{6}{7}\selectfont,align=center}, box/.style={draw=teal,fill=soft,rounded corners=2pt,text width=4.35cm,minimum height=.35cm,inner sep=2pt}, flow/.style={-{Stealth[length=1.2mm]},thin,teal}]
+\node[box] (qkv) {LayerNorm2d + Conv2d $1\times1$\\Decoder $\to Q$; DINO $\to K,V$};
+\node[box,below=of qkv] (attn) {Local cross-attention: $5\times5$, 6 heads};
+\node[box,below=of attn] (fusion) {Concat $(d,e,a,\mathrm{gated\ RGB})$\\Conv2d $1\times1$ + scaled residual};
+\node[box,below=of fusion] (ffn) {LayerNorm2d $\to$ ConvFFN\\$1\times1$ Conv2d $\to$ $3\times3$ DWConv2d $\to$ $1\times1$ Conv2d};
+\node[box,below=of ffn] (resid) {Scaled residual add};
+\draw[flow] (qkv)--(attn);\draw[flow] (attn)--(fusion);\draw[flow] (fusion)--(ffn);\draw[flow] (ffn)--(resid);
+\end{tikzpicture}
+\end{columns}
+\vspace{.10cm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\heading{Multi-level semantic and spatial features}
+\small Frozen DINO blocks 3, 6, 9 and 12 yield $384\times30\times40$ features. PixelUnshuffle(16) projects RGB into 256-channel spatial features shared across four stages.
+\column{.48\textwidth}
+\heading{Dense output}
+\small Four stages fuse semantic features with RGB detail. A 384-channel output is projected to 256 channels; PixelShuffle(16) restores $480\times640$ and Softplus enforces positive depth.
+\end{columns}
+\takeaway{6.84 M trainable parameters and 21.59 M frozen encoder parameters in E12.}
+\vfill
+\source{Related work: \citepaper{DPT (2021)}{2103.13413}; \citepaper{Focal Transformer (2021)}{2107.00641}; \citepaper{GLPDepth (2022)}{2201.07436}; \citepaper{Depth Anything V2 (2024)}{2406.09414}; \citepaper{DINOv3 (2025)}{2508.10104}.}
+\end{frame}
+
+\section{Methodology}
+\begin{frame}[t]{Supervision: preserve geometry and feature relationships}
+\lead{A loss on metric depth alone can penalize errors in scale while missing structural quality. E12 combines absolute-depth, relative-geometry and clean-reference feature supervision.}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}
+\heading{Depth supervision}
+\[
+\small L_{\rm sup}=0.6L_{\rm MAE}+0.5L_{\rm SSI}+0.5L_{\rm MSG}
+\]
+\small
+\textbf{MAE:} mean absolute metric-depth error / 10 m.\par\medskip
+\textbf{SSI:} median/MAD-normalize inverse depth, then retain the smallest 80\% absolute residuals. This reduces dependence on scale and offset.\par\medskip
+\textbf{MSG:} match inverse-depth residual gradients at strides 1, 2, 4 and 8 to preserve geometry near depth discontinuities.
+\column{.47\textwidth}
+\heading{Clean-reference Gram supervision}
+\centering
+\begin{tikzpicture}[scale=1.08,transform shape,node distance=.26cm, every node/.style={font=\scriptsize,align=center}, box/.style={draw=teal,fill=soft,rounded corners=2pt,minimum height=.64cm,text width=2.66cm,inner sep=2pt}, flow/.style={-{Stealth[length=2mm]},thick,teal}]
+\node[box] (teach) {Clean RGB\\Frozen DINO teacher};
+\node[box,right=.22cm of teach] (stud) {Clean or noisy RGB\\DINO + trainable decoder};
+\node[box,below=.27cm of teach] (ft) {Pooled teacher patches\\$F_t$ (detached)};
+\node[box,below=.27cm of stud] (fs) {Pooled decoder features\\$F_s$};
+\node[box,below=.37cm of $(ft.south)!0.5!(fs.south)$,text width=4.8cm] (loss) {Match patch and batch cosine Gram matrices};
+\draw[flow] (teach)--(ft);\draw[flow] (stud)--(fs);
+\draw[flow] (ft.south)--(loss.north west);\draw[flow] (fs.south)--(loss.north east);
+\end{tikzpicture}
+\par\raggedright\small
+Patch Gram matches cosine similarities between 256 pooled patches in each image. Batch Gram matches images in each GPU batch. The teacher always receives clean RGB, including when the student sees an augmented image.
+\[
+\small L=L_{\rm sup}+0.1L_{\rm patch}+0.05L_{\rm batch}
+\]
+\end{columns}
+\vfill
+\source{References: \citepaper{MiDaS (2019/20)}{1907.01341}; \citepaper{weighted-loss depth (2024)}{2404.07686v1}; \citepaper{Gatys et al. (2015)}{1508.06576}; \citepaper{DINOv3 (2025)}{2508.10104}.}
+\end{frame}
+
+\section{Methodology and ablations}
+\begin{frame}[t]{Which components were worth the computational cost?}
+\lead{All runs: $512\times512$, 10 epochs, same 654-image validation split.}
+\begin{columns}[T,onlytextwidth]
+\column{.65\textwidth}
+\centering
+{\fontsize{7.5}{8.5}\selectfont\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{lccccrrr}
+\toprule ID & Spatial & G & C & Extra & RMSE (m) & AbsRel & $\delta_1$ (\%)\\
+\midrule
+E0 & CNN+gate & Y & Y & 0 & .4032 & .1148 & 88.03\\
+E1 & RGB+gate & Y & Y & 0 & .4069 & .1150 & 87.60\\
+E2 & CNN & Y & Y & 0 & .4027 & .1137 & 88.08\\
+\midrule
+E3 & CNN+gate & N & Y & 0 & .3994 & .1123 & 88.29\\
+E4 & CNN+gate & Y & N & 0 & .4053 & .1138 & 87.72\\
+E7 & None & Y & Y & 0 & .4022 & .1127 & 87.91\\
+\midrule
+E8 & RGB+gate & Y & N & 0 & .4236 & .1201 & 86.37\\
+E9 & RGB+gate & N & N & 0 & .4153 & .1186 & 86.95\\
+E10 & RGB+gate & Y & N & 2 & .5421 & .1523 & 81.47\\
+E11 & RGB+gate & N & N & 2 & .6532 & .1401 & 84.59\\
+E12 & RGB+gate & Y & N & 0 & .4286 & .1214 & 85.90\\
+\bottomrule
+\end{tabular}}\par
+\captiontext{G: Gram; C: consistency; Extra: refinement blocks.}
+\column{.31\textwidth}
+\heading{CNN vs RGB spatial path}
+\small E0 to E1:\par\vspace{.08cm}
+{\LARGE\bfseries\color{teal}1.84$\times$\par}
+\captiontext{Throughput: 21.53 to 39.54 source pairs/s}
+\vspace{.10cm}
+{\LARGE\bfseries\color{teal}2.82 GiB\par}
+\captiontext{Peak memory, down from 11.03 GiB; trainable parameters 9.16 M to 6.84 M}
+\vspace{.07cm}
+\small Validation RMSE changes by only $+0.0037$ m. E2's slightly lower RMSE makes the benefit of adaptive gating unclear.
+\end{columns}
+\vspace{.07cm}
+\small E9 has lower clean validation RMSE than E8 in this run; these results alone do not show whether Gram supervision helps corruption robustness. Extra refinement blocks did not improve short-run RMSE. E12 uses one student pass and clean-reference feature supervision.\par
+\vspace{.07cm}
+\captiontext{Batch 22/GPU for E0--E4 and E7, 40/GPU for E8--E12. Paired versus single-pass training also changes compute, limiting causal comparisons. E3/E4/E7: completed notebook results; E7 uses 5.60 M trainable parameters and 2.55 GiB peak memory.}
+\end{frame}
+
+\section{Results}
+\begin{frame}[t]{Final training and metric-depth test results}
+\lead{Final E12: 30 epochs at native $480\times640$; select the lowest validation RMSE before evaluating the official test set.}
+\centering
+\includegraphics[width=.98\textwidth,height=2.16cm,keepaspectratio]{figures/training.pdf}\par
+\captiontext{Recorded training loss and raw validation metrics. Dashed line marks epoch 28, the selected checkpoint.}
+\vspace{.18cm}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}
+\heading{Training configuration}
+\small Two T4 GPUs, 40 images/GPU, eval batch 40. AdamW, cosine LR $3\times10^{-4}$ to $5\times10^{-5}$. Wall time 4.12 h; peak 5.84 GiB. Clean/augmented branch chosen with probability 0.5; Gaussian $\sigma\leq.08$, speckle $\sigma\leq.2$.
+\column{.47\textwidth}
+\heading{Official clean test set (654 images)}
+{\small\renewcommand{\arraystretch}{1.16}\begin{tabular}{lrr}
+\toprule Metric & Raw & Aligned\\
+\midrule RMSE (m) & .4394 & .3364\\
+AbsRel & .1196 & .0902\\
+$\delta_1$ (\%) & \textbf{86.53} & 92.30\\
+\bottomrule
+\end{tabular}}\par
+\captiontext{Raw: direct metric prediction. Aligned: per-image scale/offset fitted to ground truth. $\delta_1$: fraction within a factor 1.25 of true depth.}
+\end{columns}
+\vfill
+\source{Source: final notebook, 30 epochs. Best validation RMSE 0.3891 m; validation $\delta_1=88.85\%$. Test values are distinct.}
+\end{frame}
+
+\section{Results}
+\begin{frame}[t]{How severely do different corruptions affect E12?}
+\lead{Each condition uses the same 128 official test frames, with the clean subset as reference. This measures corruption effects on a fixed model and test subset.}
+\begin{columns}[T,onlytextwidth]
+\column{.63\textwidth}
+\heading{Raw error and accuracy by condition}
+\includegraphics[width=\linewidth]{figures/robustness.pdf}\par
+\captiontext{Severity 3. RMSE is lower-is-better (m); $\delta_1$ is higher-is-better (\%). Clean: 0.425 m RMSE and 86.79\% $\delta_1$.}
+\vspace{.19cm}
+\heading{Interpretation}
+\small Banding and impulse noise cause the largest deterioration. Gaussian and speckle remain challenging at strengths beyond the training range.
+\column{.33\textwidth}
+\heading{Change from clean subset}
+{\fontsize{7.7}{9}\selectfont\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.16}\begin{tabular}{lrr}
+\toprule Condition & RMSE $\uparrow$ (\%) & $\delta_1\downarrow$ (pp)\\
+\midrule Gaussian & 15.36 & 5.17\\
+Speckle & 14.20 & 4.81\\
+Salt/pepper & 30.68 & 10.41\\
+Banding & \textbf{38.32} & \textbf{12.51}\\
+Blur & 6.05 & 1.78\\
+\bottomrule
+\end{tabular}}\par
+\vspace{.24cm}
+{\fontsize{16}{18}\selectfont\bfseries\color{warm}74.28\%}\par
+\captiontext{Banding $\delta_1$, compared with 86.79\% on the same clean frames.}
+\vspace{.18cm}
+\small Blur gives the smallest decrease under this severity setting.
+\end{columns}
+\vfill
+\source{Source:E12 notebook. \citepaper{RoboDepth (2023)}{2310.15171} motivates corruption testing. A matched clean-only run is needed to assess the augmentation benefit.}
+\end{frame}
+
+\section{Results and interpretation}
+\begin{frame}[t]{Selected best E12 depth predictions}
+\lead{RGB input, ground-truth depth and aligned E12 prediction from the best-ten gallery.}
+\centering
+\includegraphics[width=.94\textwidth,height=2.22cm,keepaspectratio]{figures/best_kitchen.png}\par
+\captiontext{Kitchen, 00129.pt: aligned RMSE 0.0630 m. The microwave and wall layout are recovered; small countertop objects are smoother.}
+\vspace{.13cm}
+\includegraphics[width=.94\textwidth,height=2.22cm,keepaspectratio]{figures/best_bedroom.png}\par
+\captiontext{Bedroom, 01033.pt: aligned RMSE 0.0869 m. The bed and background wall remain distinct; thin furniture details are less precise.}
+\takeaway{These selected best cases illustrate recovered scene geometry. Scores use per-image alignment and do not represent average test performance.}
+\end{frame}
+
+\section{Discussion, learning and future work}
+\begin{frame}[t]{What the experiments establish, and what remains open}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}
+\heading{Discussion and conclusions}
+\small The standalone U-Net establishes a relative-depth reference. DINOv3 with local fusion and projected RGB spatial guidance produces useful raw metric-depth estimates at native resolution while keeping the trainable parameter count small. The ablations show a substantial efficiency benefit from replacing the CNN spatial branch with projected RGB.
+\par\medskip
+\small Noise robustness varies strongly by corruption: structured banding and salt/pepper are the hardest tested conditions. Gram and extra refinement did not improve every short-run comparison.
+\par\medskip
+\heading{Evidence from the ablations}
+The raw-RGB spatial path is close to CNN validation accuracy while using less memory and training faster. Adaptive gating did not show a clear accuracy gain in these runs.
+\column{.48\textwidth}
+\heading{Future scope}
+\small\textbf{Controlled robustness study:} matched clean-only training, repeated random seeds, multiple noise severities and real sensor noise.\par\medskip
+\textbf{Local geometry:} measure boundary accuracy and investigate lightweight CNN or window-attention refinement to reduce upsampling artifacts.\par\medskip
+\textbf{Generalization:} test on unseen indoor scenes and other datasets with identical evaluation protocols.
+\par\medskip
+\heading{Reproducibility and access}
+\small Project files include the executed notebooks in the repository root, result CSVs and evaluation figures under \texttt{testing/}, and saved checkpoints under \texttt{testing/}. Dataset links: \href{https://www.kaggle.com/datasets/artemmmtry/nyu-depth-v2/data}{NYU Depth V2} and \href{https://www.kaggle.com/datasets/abhisekmohapatra078/nyu-depth-v2-pt}{processed .pt files}.
+\end{columns}
+\takeaway{On the same 654-image official test set, E12 improves aligned RMSE from 0.514 to 0.336 m and aligned $\delta_1$ from 78.31\% to 92.30\% versus the U-Net. The U-Net is relative-depth only, so raw metric-depth comparison is not meaningful; a matched clean-only run is still needed to measure the benefit of noise-aware training.}
+\end{frame}
+\end{document}

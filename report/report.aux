@@ -1,0 +1,88 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{unet}
+\citation{midas}
+\citation{dpt}
+\citation{glp}
+\citation{robodepth}
+\citation{dino}
+\citation{nyu}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {II}Literature Review}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Problem statement}{1}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}Dataset}{1}{section.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Actual split recorded by the notebooks.}}{2}{table.1}\protected@file@percent }
+\newlabel{tab:split}{{I}{2}{Actual split recorded by the notebooks}{table.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Methodology}{2}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}First baseline: residual U-Net with transformer bottleneck}{2}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Proposed DINOv3-S model architecture}{2}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Noise-aware training and corruptions}{2}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Loss functions and training variants}{2}{subsection.4.4}\protected@file@percent }
+\newlabel{sec:loss}{{\mbox  {IV-D}}{2}{Loss functions and training variants}{subsection.4.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces The standalone baseline at the $384\times 384$ training resolution. The frozen DINOv3-S model is used only in the training objective, not the inference network.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:unet_model}{{1}{3}{The standalone baseline at the $384\times 384$ training resolution. The frozen DINOv3-S model is used only in the training objective, not the inference network}{figure.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Final E12 at native resolution. Four frozen DINOv3 features (blocks 12, 9, 6, 3 in decoder order) and a shared projected RGB path guide four decoder stages. The clean teacher used in training is described in Sec.\nobreakspace  {}\ref {sec:loss}.}}{3}{figure.2}\protected@file@percent }
+\newlabel{fig:arch}{{2}{3}{Final E12 at native resolution. Four frozen DINOv3 features (blocks 12, 9, 6, 3 in decoder order) and a shared projected RGB path guide four decoder stages. The clean teacher used in training is described in Sec.~\ref {sec:loss}}{figure.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-E}}Clean-reference patch and batch Gram supervision}{3}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-F}}Implementation and experimental protocols}{3}{subsection.4.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results}{3}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Evaluation metrics}{3}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Standalone U-Net baseline}{4}{subsection.5.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Standalone U-Net at epoch 30, per-image scale-and-shift-aligned metrics.}}{4}{table.2}\protected@file@percent }
+\newlabel{tab:unet_results}{{II}{4}{Standalone U-Net at epoch 30, per-image scale-and-shift-aligned metrics}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Matched U-Net and E12 official-test comparison}{4}{subsection.5.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Shared 654-image official test set; per-image scale-and-shift-aligned results.}}{4}{table.3}\protected@file@percent }
+\newlabel{tab:matched}{{III}{4}{Shared 654-image official test set; per-image scale-and-shift-aligned results}{table.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Architecture and loss ablations}{4}{subsection.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Final E12 training and official test}{4}{subsection.5.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-F}}Robustness to image corruption}{4}{subsection.5.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Standalone U-Net training loss and aligned validation metrics. The lowest validation RMSE occurs at epoch 30.}}{5}{figure.3}\protected@file@percent }
+\newlabel{fig:unet_loss}{{3}{5}{Standalone U-Net training loss and aligned validation metrics. The lowest validation RMSE occurs at epoch 30}{figure.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Standalone U-Net aligned per-image metrics on 5,052 held-out images. Dashed lines indicate medians.}}{5}{figure.4}\protected@file@percent }
+\newlabel{fig:spread_restored}{{4}{5}{Standalone U-Net aligned per-image metrics on 5,052 held-out images. Dashed lines indicate medians}{figure.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Ten-epoch validation ablations. R: projected raw RGB spatial features; U: U-Net-like CNN spatial features; G: Gram supervision; C: prediction consistency; refine: extra transformer blocks. RMSE and aligned RMSE are in metres; $\delta _1$ is in percent.}}{5}{table.4}\protected@file@percent }
+\newlabel{tab:ablation}{{IV}{5}{Ten-epoch validation ablations. R: projected raw RGB spatial features; U: U-Net-like CNN spatial features; G: Gram supervision; C: prediction consistency; refine: extra transformer blocks. RMSE and aligned RMSE are in metres; $\delta _1$ is in percent}{table.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Final E12 30-epoch training history. The training objective and validation supervised loss are distinct.}}{5}{figure.5}\protected@file@percent }
+\newlabel{fig:curves}{{5}{5}{Final E12 30-epoch training history. The training objective and validation supervised loss are distinct}{figure.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Recorded weighted E12 loss contributions. Supervised component histories combine clean and augmented student iterations.}}{5}{figure.6}\protected@file@percent }
+\newlabel{fig:loss_components}{{6}{5}{Recorded weighted E12 loss contributions. Supervised component histories combine clean and augmented student iterations}{figure.6}{}}
+\bibcite{nyu}{1}
+\bibcite{robodepth}{2}
+\bibcite{dino}{3}
+\bibcite{dpt}{4}
+\bibcite{unet}{5}
+\bibcite{glp}{6}
+\bibcite{midas}{7}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces E12 on 654 official test images, from the shared evaluation in the testing folder.}}{6}{table.5}\protected@file@percent }
+\newlabel{tab:test}{{V}{6}{E12 on 654 official test images, from the shared evaluation in the testing folder}{table.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces E12 corruption results on the fixed 128-image test subset.}}{6}{table.6}\protected@file@percent }
+\newlabel{tab:robust}{{VI}{6}{E12 corruption results on the fixed 128-image test subset}{table.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces All conditions use the same 128 official test frames.}}{6}{figure.7}\protected@file@percent }
+\newlabel{fig:robust}{{7}{6}{All conditions use the same 128 official test frames}{figure.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-G}}Qualitative predictions and parameter changes}{6}{subsection.5.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-H}}Per-image variation and failure cases}{6}{subsection.5.8}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Two E12 official test examples. Columns show clean RGB, clean prediction, banded RGB, noisy prediction, ground truth and noisy absolute error. Depth display range is 0--10 m; error display range is 0--2 m.}}{6}{figure.8}\protected@file@percent }
+\newlabel{fig:qual}{{8}{6}{Two E12 official test examples. Columns show clean RGB, clean prediction, banded RGB, noisy prediction, ground truth and noisy absolute error. Depth display range is 0--10 m; error display range is 0--2 m}{figure.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Discussion and Conclusion}{6}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Future Work}{6}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{6}{section*.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Best and worst U-Net held-out examples by aligned AbsRel: RGB, target, aligned prediction and absolute error. Depth scales are shared within each row; gray indicates invalid target pixels.}}{7}{figure.9}\protected@file@percent }
+\newlabel{fig:fail_restored}{{9}{7}{Best and worst U-Net held-out examples by aligned AbsRel: RGB, target, aligned prediction and absolute error. Depth scales are shared within each row; gray indicates invalid target pixels}{figure.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces E12 best ten official-test images ranked by per-image aligned RMSE (m), from the testing-folder evaluation. Columns: RGB, ground-truth depth, aligned E12 prediction and aligned U-Net prediction on the same images. This selected gallery illustrates low-error scenes; it does not represent average performance.}}{8}{figure.10}\protected@file@percent }
+\newlabel{fig:e12_best_ten}{{10}{8}{E12 best ten official-test images ranked by per-image aligned RMSE (m), from the testing-folder evaluation. Columns: RGB, ground-truth depth, aligned E12 prediction and aligned U-Net prediction on the same images. This selected gallery illustrates low-error scenes; it does not represent average performance}{figure.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces E12 worst ten official-test images ranked by per-image aligned RMSE (m), from the testing-folder evaluation. Columns: RGB, ground-truth depth, aligned E12 prediction and aligned U-Net prediction on the same images. This selected gallery illustrates failure cases; it does not represent average performance.}}{9}{figure.11}\protected@file@percent }
+\newlabel{fig:e12_worst_ten}{{11}{9}{E12 worst ten official-test images ranked by per-image aligned RMSE (m), from the testing-folder evaluation. Columns: RGB, ground-truth depth, aligned E12 prediction and aligned U-Net prediction on the same images. This selected gallery illustrates failure cases; it does not represent average performance}{figure.11}{}}
+\gdef \@abspage@last{9}

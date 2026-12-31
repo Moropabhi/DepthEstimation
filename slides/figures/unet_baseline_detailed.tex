@@ -1,0 +1,41 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{amsmath}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\definecolor{ink}{RGB}{47,74,93}
+\definecolor{pale}{RGB}{239,244,247}
+\definecolor{green}{RGB}{234,245,235}
+\definecolor{purple}{RGB}{244,238,249}
+\definecolor{orange}{RGB}{181,101,40}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  stage/.style={draw=ink,fill=pale,rounded corners=2pt,thick,text width=2.05cm,minimum height=.92cm,align=center,inner sep=3pt,font=\fontsize{7}{8}\selectfont},
+  dec/.style={stage,fill=green},
+  io/.style={stage,fill=white},
+  bottleneck/.style={draw=violet!65!black,fill=purple,rounded corners=3pt,thick,text width=3.35cm,minimum height=1.45cm,align=center,inner sep=3pt,font=\fontsize{7.2}{8.2}\selectfont},
+  flow/.style={-{Stealth[length=2mm]},thick,ink},
+  skip/.style={-{Stealth[length=2mm]},thick,dashed,orange}
+]
+\node[io] (rgb) at (0,0) {RGB image\\$3\times384\times384$};
+\node[stage] (e1) at (2.65,0) {Encoder 1\\$16\times384\times384$};
+\node[stage] (e2) at (5.3,0) {Encoder 2\\$32\times192\times192$};
+\node[stage] (e3) at (7.95,0) {Encoder 3\\$64\times96\times96$};
+\node[stage] (e4) at (10.6,0) {Encoder 4\\$128\times48\times48$};
+\node[bottleneck] (bn) at (15.4,0) {\bfseries Bottleneck\\[-1pt]
+\normalfont\fontsize{7.2}{8.2}\selectfont
+$128\times24\times24$\\[3pt]
+3 Transformer Blocks};
+\node[dec] (d1) at (10.6,-2.45) {Decoder 1\\$192\times48\times48$};
+\node[dec] (d2) at (7.95,-2.45) {Decoder 2\\$96\times96\times96$};
+\node[dec] (d3) at (5.3,-2.45) {Decoder 3\\$48\times192\times192$};
+\node[dec] (d4) at (2.65,-2.45) {Decoder 4\\$32\times384\times384$};
+\node[io] (head) at (0,-2.45) {Depth head\\$1\times384\times384$};
+\draw[flow] (rgb)--(e1);\draw[flow] (e1)--(e2);\draw[flow] (e2)--(e3);\draw[flow] (e3)--(e4);\draw[flow] (e4)--(bn);
+\draw[flow] (bn.south west) to[out=220,in=40] (d1.east);
+\draw[flow] (d1)--(d2);\draw[flow] (d2)--(d3);\draw[flow] (d3)--(d4);\draw[flow] (d4)--(head);
+\draw[skip] (e1.south)--node[midway,left,font=\fontsize{5.8}{6.2}\selectfont,text=orange]{skip concatenation}(d4.north);
+\draw[skip] (e2.south)--(d3.north);\draw[skip] (e3.south)--(d2.north);\draw[skip] (e4.south)--(d1.north);
+\node[font=\fontsize{6.5}{7.5}\selectfont,text=green!40!black] at (5.3,-3.25) {Residual stages + PixelShuffle(2) + channel attention};
+\node[font=\fontsize{6.2}{7}\selectfont,text=ink,align=center] at (15.4,-2.45) {DINOv3 is used in the\\training loss only};
+\end{tikzpicture}
+\end{document}

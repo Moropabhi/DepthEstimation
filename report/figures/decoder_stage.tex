@@ -1,0 +1,15 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{amsmath}
+\usetikzlibrary{positioning,arrows.meta}
+\definecolor{teal}{RGB}{25,71,97}
+\definecolor{soft}{RGB}{239,242,244}
+\begin{document}
+\begin{tikzpicture}[node distance=.10cm, every node/.style={font=\fontsize{6}{7}\selectfont,align=center}, box/.style={draw=teal,fill=soft,rounded corners=2pt,text width=4.35cm,minimum height=.35cm,inner sep=2pt}, flow/.style={-{Stealth[length=1.2mm]},thin,teal}]
+\node[box] (qkv) {LayerNorm2d + Conv2d $1\times1$\\Decoder $\to Q$; DINO $\to K,V$};
+\node[box,below=of qkv] (attn) {Local cross-attention: $5\times5$, 6 heads};
+\node[box,below=of attn] (fusion) {Concat $(d,e,a,\mathrm{gated\ RGB})$\\Conv2d $1\times1$ + scaled residual};
+\node[box,below=of fusion] (ffn) {LayerNorm2d $\to$ ConvFFN\\$1\times1$ Conv2d $\to$ $3\times3$ DWConv2d $\to$ $1\times1$ Conv2d};
+\node[box,below=of ffn] (resid) {Scaled residual add};
+\draw[flow] (qkv)--(attn);\draw[flow] (attn)--(fusion);\draw[flow] (fusion)--(ffn);\draw[flow] (ffn)--(resid);
+\end{tikzpicture}
+\end{document}
